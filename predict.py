@@ -151,15 +151,33 @@ def run_model(
     cellprob_threshold: float,
     flow_threshold: float,
     min_size: int,
+    splitter: str = "watershed",
+    dtecma_config: Path | None = None,
+    diagnostics_path: Path | None = None,
 ) -> list[dict[str, object]]:
     """Run the scratch model, or Cellpose only when explicitly requested."""
+    if splitter not in ("watershed", "dtecma"):
+        raise PredictionError(f"Unknown splitter: {splitter}")
+    if dtecma_config is not None and splitter != "dtecma":
+        raise PredictionError("--dtecma-config requires --splitter dtecma")
     model_path = Path(model_name).expanduser()
     if model_path.is_file() and model_path.suffix == ".pt":
         from tools.simple_model import binary_mask_to_outlines, predict_binary_mask
 
         binary_mask = predict_binary_mask(image_path, model_path.resolve())
+        if splitter == "dtecma":
+            from tools.dtecma import Config, decompose_mask, load_config, write_diagnostics
 
-
+            config = load_config(dtecma_config) if dtecma_config is not None else Config(min_area=max(1, min_size))
+            result = decompose_mask(binary_mask, config)
+            if diagnostics_path is not None:
+                write_diagnostics(diagnostics_path, result, image=str(image_path),
+                                  model=str(model_path.resolve()), splitter=splitter)
+            if not result.complete:
+                failed = [f"{c.component}: {c.status}" for c in result.components if c.status != "optimal"]
+                raise PredictionError("DTECMA incomplete (no fallback): " + ", ".join(failed))
+            print(f"DTECMA: {len(result.ellipses)} ellipses in {result.seconds:.2f}s")
+            return result.predictions()
         debug_path = Path("/tmp/simple_model_mask.png")
         cv2.imwrite(str(debug_path), binary_mask)
 
@@ -170,6 +188,8 @@ def run_model(
         )
         outlines = binary_mask_to_outlines(binary_mask, minimum_area=max(1, min_size))
         return masks_to_predictions(binary_mask, lambda unused: outlines)
+    if splitter == "dtecma":
+        raise PredictionError("DTECMA splitting currently requires a scratch .pt model; use predict_dtecma.py for binary masks")
     return run_cellpose(
         image_path, model_name, use_gpu, cellprob_threshold, flow_threshold, min_size
     )
@@ -193,6 +213,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--cellprob-threshold", type=float, default=0.0)
     parser.add_argument("--flow-threshold", type=float, default=0.4)
     parser.add_argument("--min-size", type=int, default=15)
+    parser.add_argument("--splitter", choices=("watershed", "dtecma"), default="watershed",
+                        help="Scratch-model splitter; default preserves existing watershed")
+    parser.add_argument("--dtecma-config", type=Path, help="DTECMA configuration JSON (requires --splitter dtecma)")
     return parser.parse_args(argv)
 
 
@@ -214,13 +237,24 @@ def main(argv: list[str] | None = None) -> int:
     timer = 0.0
     timer = time.time()
     try:
+        model_name = resolve_model(args.model)
+        diagnostics = output_path.with_suffix(".diagnostics.json") if args.splitter == "dtecma" else None
+        if diagnostics is not None:
+            protected = {image_path, Path(model_name).expanduser().resolve()}
+            if args.dtecma_config:
+                protected.add(args.dtecma_config.expanduser().resolve())
+            if diagnostics == output_path or diagnostics in protected or output_path in protected:
+                raise PredictionError("Prediction/diagnostic outputs must differ from inputs and each other")
         predictions = run_model(
             image_path=image_path,
-            model_name=resolve_model(args.model),
+            model_name=model_name,
             use_gpu=args.gpu,
             cellprob_threshold=args.cellprob_threshold,
             flow_threshold=args.flow_threshold,
             min_size=args.min_size,
+            splitter=args.splitter,
+            dtecma_config=args.dtecma_config,
+            diagnostics_path=diagnostics,
         )
         write_predictions(output_path, predictions)
     except (PredictionError, OSError, ValueError) as error:

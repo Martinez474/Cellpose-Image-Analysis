@@ -5,7 +5,12 @@ overlapping elliptical objects in a binary image**, Pattern Analysis and
 Applications 24, 1193–1206 (2021), DOI:
 [10.1007/s10044-020-00951-z](https://doi.org/10.1007/s10044-020-00951-z).
 Read from `/home/mars/Downloads/s10044-020-00951-z.pdf`. Repository inspected
-December 1, 2026. This document proposes work; the detector is not implemented.
+December 1, 2026. The experimental core, standalone CLI, optional scratch/batch
+splitter, comparison tool, and synthetic benchmark are now implemented on
+`plan/dtecma-integration`. See [usage and initial evidence](dtecma_usage.md).
+Real-data calibration, Fiji method selection, disjoint mask export, and selective
+Cellpose refinement remain subsequent stages. The roadmap below retains the
+intended design and validation criteria.
 
 ## Recommendation and scope
 
@@ -221,10 +226,11 @@ solver status, and failure flags. Keep neural inference and JSON writing outside
 the core. Add explicit OpenCV/SciPy requirements and an evaluation dependency
 for ARI; the existing dependency lists do not explicitly cover all these imports.
 
-Proposed CLI flags and files above are future interfaces, not commands that
-currently work. Reuse `write_predictions`, polygon normalization, and ROI export
-helpers where suitable. Confidence fields must not be presented as calibrated
-probabilities: keep fit quality and solver diagnostics in the sidecar.
+Refer to the usage guide for the implemented commands; some later-stage files
+above are still proposed interfaces. Reuse `write_predictions`, polygon
+normalization, and ROI export helpers where suitable. Confidence fields must not
+be presented as calibrated probabilities: keep fit quality and solver diagnostics
+in the sidecar.
 
 ## Validation and decision criteria
 
@@ -293,7 +299,7 @@ time (p. 1205); this plan assumes a documented Python reimplementation, not an
 available drop-in package. Record deviations, especially Equations 2 and 10,
 working scale, binary resampling, contour closure, and solver termination.
 
-**First implementation action:** save reviewed foreground clumps and current
-watershed outputs, then build the standalone binary-mask DTECMA core and its
-synthetic geometry/optimization checks. Wire it into `predict.py` only after
-candidate generation and selection behave correctly on known ellipses.
+**Next validation action:** curate reviewed foreground clumps and instance labels
+from development/validation sources. Use the implemented comparison tool to
+separate foreground-model failures from ellipse-splitting failures, then tune
+parameters on validation sources before assessing the frozen test set.

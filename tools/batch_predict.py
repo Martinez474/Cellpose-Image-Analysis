@@ -46,7 +46,12 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("input_dir", type=Path)
     parser.add_argument("results_dir", type=Path)
+    parser.add_argument("--model", default="cpsam_v2", help="Explicit Cellpose model or scratch .pt checkpoint")
+    parser.add_argument("--splitter", choices=("watershed", "dtecma"), default="watershed")
+    parser.add_argument("--dtecma-config", type=Path)
     args = parser.parse_args()
+    if args.dtecma_config and args.splitter != "dtecma":
+        parser.error("--dtecma-config requires --splitter dtecma")
 
     # Ignore non-image files and subdirectories in the input directory.
     images = sorted(
@@ -67,11 +72,14 @@ def main() -> int:
         try:
             predictions = run_model(
                 image_path=image_path,
-                model_name="cpsam_v2",
+                model_name=args.model,
                 use_gpu=USE_GPU,
                 cellprob_threshold=0.0,
                 flow_threshold=0.4,
                 min_size=15,
+                splitter=args.splitter,
+                dtecma_config=args.dtecma_config,
+                diagnostics_path=args.results_dir / f"{stem}.diagnostics.json" if args.splitter == "dtecma" else None,
             )
             write_predictions(json_path, predictions)
             export_rois(predictions, roi_path)
@@ -83,6 +91,8 @@ def main() -> int:
                 "predictions": len(predictions),
                 "seconds": round(elapsed, 2),
                 "status": "ok",
+                "model": args.model,
+                "splitter": args.splitter,
             })
             print(f"  {len(predictions)} predictions in {elapsed:.2f} seconds", flush=True)
         except Exception as error:  # keep the batch moving and report failures
@@ -92,6 +102,8 @@ def main() -> int:
                 "seconds": round(elapsed, 2),
                 "status": "failed",
                 "error": str(error),
+                "model": args.model,
+                "splitter": args.splitter,
             })
             print(f"  FAILED: {error}", file=sys.stderr, flush=True)
 

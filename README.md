@@ -192,6 +192,12 @@ of training tiles and by the full epoch count, allowing for validation overhead.
 
 ## Experimental ellipse detector
 
+An optional implementation of the overlapping-ellipse DTECMA method is now
+available. See [DTECMA commands, diagnostics, and initial limitations](docs/dtecma_usage.md)
+and the [implementation plan](docs/dtecma_implementation_plan.md). It runs on
+binary masks or as an opt-in scratch-model splitter; it is experimental and
+has not been validated for accuracy on the micrographs.
+
 `predict_ellipse.py` is a simple OpenCV baseline separate from Cellpose. It
 thresholds the image, fits ellipses to contours, and writes the same
 `predictions`/`polygon` JSON structure used by the ROI importer. Try it from
