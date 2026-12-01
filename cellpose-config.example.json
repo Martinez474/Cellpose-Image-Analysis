@@ -2,5 +2,6 @@
   "projectDirectory": ".",
   "predictScript": "predict.py",
   "predictionsPath": "predictions.json",
-  "cellposeModel": "cpsam_v2"
+  "cellposeModel": "cpsam_v2",
+  "detectionPipeline": "prominent"
 }

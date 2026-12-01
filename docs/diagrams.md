@@ -1,6 +1,6 @@
 # Project diagrams
 
-These diagrams describe the two inference paths currently implemented in the
+These diagrams describe the inference paths currently implemented in the
 project. They use Mermaid and can be rendered by GitHub, GitLab, and many
 Markdown editors.
 
@@ -11,6 +11,25 @@ Native D2 source files and rendered SVGs are also provided:
 - [Shared components D2 source](shared_components.d2) · [SVG](shared_components.svg)
 
 ## Cellpose/ImageJ pipeline
+
+The experimental image-only prominent-cell path adds automatic preprocessing,
+ellipse separation, and prominence selection:
+
+```mermaid
+flowchart LR
+    A[Current 2D micrograph] --> B[Internal pixel snapshot]
+    B --> C[Grayscale and scale-bar suppression]
+    C --> D[Cellpose instance proposals]
+    D --> E[DTECMA per instance]
+    E --> F[Learned prominence selection]
+    F --> G[Prediction JSON]
+    G --> H[ImageJ ROI Manager]
+    I[Development images and manual cell ROIs] -. Training only .-> F
+```
+
+Run this path through `src/Run_Prominent_Cells.java`; see
+[image-only usage and results](image_only_pipeline.md). The baseline path remains
+available for comparisons:
 
 ```mermaid
 flowchart LR

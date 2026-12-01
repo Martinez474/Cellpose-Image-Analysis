@@ -1,5 +1,10 @@
 # Experimental DTECMA implementation
 
+For the user-facing **raw image → prominent cell ROIs** workflow, use the
+[image-only detector](image_only_pipeline.md). It creates its foreground
+automatically. The mask-based commands below are development and comparison
+tools; a manual mask is not required by the new ImageJ entry point.
+
 DTECMA now runs as an independent binary-mask ellipse detector and an optional
 scratch-model splitter. The default Cellpose and watershed paths retain their
 existing behavior. This is a Python reimplementation of Zou et al. (2021), with
@@ -110,9 +115,10 @@ component is approximate or failed (0 means all retained components were solved
 optimally; 1 means an input/runtime error). Solver optimality refers to the
 candidate/contour objective, not correctness of the detected cells.
 
-The existing Java plugins keep their current entry points and defaults. Adding
-a DTECMA method picker and validating it in Fiji remain subsequent work; these
-JSON outputs already use the existing polygon importer contract.
+The separately compiled `Run_Prominent_Cells.java` entry point now runs the
+image-only pipeline and imports its ROIs. Previously compiled baseline classes
+remain intact. The standalone JSON outputs below also use the polygon importer
+contract.
 
 ## Synthetic checks and initial evidence
 

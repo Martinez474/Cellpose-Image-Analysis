@@ -16,14 +16,16 @@ final class ProjectSettings {
     final Path predictScript;
     final Path predictionsPath;
     final String cellposeModel;
+    final String detectionPipeline;
 
     private ProjectSettings(Path projectDirectory, Path pythonPath,
-                            Path predictScript, Path predictionsPath, String cellposeModel) {
+                            Path predictScript, Path predictionsPath, String cellposeModel, String detectionPipeline) {
         this.projectDirectory = projectDirectory;
         this.pythonPath = pythonPath;
         this.predictScript = predictScript;
         this.predictionsPath = predictionsPath;
         this.cellposeModel = cellposeModel;
+        this.detectionPipeline = detectionPipeline;
     }
 
     static ProjectSettings load() {
@@ -76,7 +78,11 @@ final class ProjectSettings {
         else if (cellposeModel.contains("/") || cellposeModel.contains("\\")) {
             cellposeModel = resolve(project, cellposeModel).toString();
         }
-        return new ProjectSettings(project, python, script, predictions, cellposeModel);
+        String pipeline = value(config, "detectionPipeline", "prominent");
+        if (!pipeline.equals("prominent") && !pipeline.equals("cellpose")) {
+            throw new IllegalArgumentException("detectionPipeline must be prominent or cellpose");
+        }
+        return new ProjectSettings(project, python, script, predictions, cellposeModel, pipeline);
     }
 
     private static Path findProject(List<Path> starts) {

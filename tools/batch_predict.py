@@ -49,8 +49,11 @@ def main() -> int:
     parser.add_argument("--model", default="cpsam_v2", help="Explicit Cellpose model or scratch .pt checkpoint")
     parser.add_argument("--splitter", choices=("watershed", "dtecma"), default="watershed")
     parser.add_argument("--dtecma-config", type=Path)
+    parser.add_argument("--pipeline", choices=("cellpose", "prominent"), default="cellpose")
+    parser.add_argument("--prominence-profile", type=Path)
+    parser.add_argument("--prominence-threshold", type=float)
     args = parser.parse_args()
-    if args.dtecma_config and args.splitter != "dtecma":
+    if args.dtecma_config and args.splitter != "dtecma" and args.pipeline != "prominent":
         parser.error("--dtecma-config requires --splitter dtecma")
 
     # Ignore non-image files and subdirectories in the input directory.
@@ -79,7 +82,10 @@ def main() -> int:
                 min_size=15,
                 splitter=args.splitter,
                 dtecma_config=args.dtecma_config,
-                diagnostics_path=args.results_dir / f"{stem}.diagnostics.json" if args.splitter == "dtecma" else None,
+                diagnostics_path=args.results_dir / f"{stem}.diagnostics.json" if args.splitter == "dtecma" or args.pipeline == "prominent" else None,
+                pipeline=args.pipeline,
+                prominence_profile=args.prominence_profile,
+                prominence_threshold=args.prominence_threshold,
             )
             write_predictions(json_path, predictions)
             export_rois(predictions, roi_path)
@@ -93,6 +99,7 @@ def main() -> int:
                 "status": "ok",
                 "model": args.model,
                 "splitter": args.splitter,
+                "pipeline": args.pipeline,
             })
             print(f"  {len(predictions)} predictions in {elapsed:.2f} seconds", flush=True)
         except Exception as error:  # keep the batch moving and report failures
@@ -104,6 +111,7 @@ def main() -> int:
                 "error": str(error),
                 "model": args.model,
                 "splitter": args.splitter,
+                "pipeline": args.pipeline,
             })
             print(f"  FAILED: {error}", file=sys.stderr, flush=True)
 

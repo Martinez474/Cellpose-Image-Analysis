@@ -1,0 +1,4 @@
+-r requirements-dtecma.txt
+cellpose==4.2.1.1
+# Training/reference ROI archives and batch export; not an inference mask input.
+roifile>=2024.3.20

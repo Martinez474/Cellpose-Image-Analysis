@@ -7,9 +7,11 @@ Applications 24, 1193–1206 (2021), DOI:
 December 1, 2026. The experimental core, standalone CLI, optional scratch/batch
 splitter, comparison tool, and synthetic benchmark are now implemented on
 `plan/dtecma-integration`. See [usage and initial evidence](dtecma_usage.md).
-Real-data calibration, Fiji method selection, disjoint mask export, and selective
-Cellpose refinement remain subsequent stages. The roadmap below retains the
-intended design and validation criteria.
+An experimental image-only Cellpose → DTECMA → prominence workflow and a separate
+ImageJ entry point are also implemented; see [image-only usage](image_only_pipeline.md).
+It has been evaluated on the three development crops, with documented misses
+and unwanted detections. Broader real-data validation remains unfinished. The
+roadmap below retains the intended design and validation criteria.
 
 ## Recommendation and scope
 

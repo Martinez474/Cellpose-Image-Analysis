@@ -1,7 +1,8 @@
 import ij.IJ;
 import ij.ImagePlus;
 import ij.gui.PolygonRoi;
-import ij.io.FileInfo;
+import ij.gui.GenericDialog;
+import ij.io.FileSaver;
 import ij.io.DirectoryChooser;
 import ij.plugin.PlugIn;
 import ij.plugin.frame.RoiManager;
@@ -13,10 +14,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/** ImageJ entry point for running Cellpose and displaying prediction polygons. */
+/** Image-only entry point for automatic prominent-cell detection or baseline Cellpose. */
 public class Run_AI_Detection implements PlugIn {
     private static ProjectSettings settings;
     private static final long PREDICTION_TIMEOUT_MINUTES = 30;
@@ -32,20 +34,43 @@ public class Run_AI_Detection implements PlugIn {
 
         try {
             ensureSettings();
-            Path imagePath = getImagePath(image);
             validateAiFiles();
+            if (image.getStackSize() != 1) {
+                throw new Exception("Choose one 2D image plane before running cell detection.");
+            }
+            String pipeline;
+            if ("prominent".equals(arg) || "cellpose".equals(arg)) {
+                pipeline = arg;
+            } else {
+                GenericDialog dialog = new GenericDialog("Detect Cells");
+                String[] methods = {"Prominent cells (experimental)", "Cellpose baseline"};
+                dialog.addChoice("Method", methods, methods[settings.detectionPipeline.equals("prominent") ? 0 : 1]);
+                dialog.addMessage("Uses the current image. No foreground mask is required.");
+                dialog.showDialog();
+                if (dialog.wasCanceled()) return;
+                pipeline = dialog.getNextChoiceIndex() == 0 ? "prominent" : "cellpose";
+            }
+            Path runs = settings.projectDirectory.resolve("analysis_runs");
+            Files.createDirectories(runs);
+            Path run = Files.createTempDirectory(runs, "cells-");
+            Path imagePath = run.resolve("input.tif");
+            // Snapshot the full active pixel plane, including unsaved crops/edits.
+            // Processor duplication avoids accidentally cropping to an active ROI.
+            saveImageSnapshot(image, imagePath);
+            Path output = run.resolve("predictions.json");
 
-            IJ.showStatus("Running Cellpose on " + imagePath.getFileName() + "...");
-            String predictionOutput = runPrediction(imagePath);
+            IJ.showStatus("Detecting cells in " + image.getTitle() + "...");
+            IJ.log("Cell detection method: " + pipeline + "; results: " + run);
+            String predictionOutput = runPrediction(imagePath, output, pipeline);
             if (!predictionOutput.isEmpty()) {
                 IJ.log("Cellpose output:\n" + predictionOutput);
             }
 
-            PredictionFile predictionFile = JsonLoader.load(settings.predictionsPath.toString());
+            PredictionFile predictionFile = JsonLoader.load(output.toString());
             List<PolygonRoi> rois = RoiCreator.createRois(predictionFile.predictions);
 
             if (rois.isEmpty()) {
-                IJ.showMessage("Run AI Detection", "No valid polygons found in JSON.");
+                IJ.showMessage("Run AI Detection", "No cells passed detection. Diagnostics: " + run);
                 return;
             }
 
@@ -65,7 +90,7 @@ public class Run_AI_Detection implements PlugIn {
 
             IJ.showMessage(
                     "Run AI Detection",
-                    "Added " + rois.size() + " AI prediction ROIs."
+                    "Added " + rois.size() + " cell ROIs.\nResults: " + run
             );
         } catch (Exception e) {
             String message = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -74,21 +99,11 @@ public class Run_AI_Detection implements PlugIn {
         }
     }
 
-    private Path getImagePath(ImagePlus image) throws Exception {
-        FileInfo fileInfo = image.getOriginalFileInfo();
-
-        if (fileInfo == null || fileInfo.directory == null || fileInfo.fileName == null) {
-            throw new Exception(
-                    "The current image has not been saved. Save it as an image file, "
-                    + "reopen it, and run the plugin again."
-            );
+    static void saveImageSnapshot(ImagePlus image, Path path) throws Exception {
+        ImagePlus snapshot = new ImagePlus("Detection input", image.getProcessor().duplicate());
+        if (!new FileSaver(snapshot).saveAsTiff(path.toString())) {
+            throw new Exception("Could not save the current image for detection.");
         }
-
-        Path imagePath = Paths.get(fileInfo.directory, fileInfo.fileName).toAbsolutePath();
-        if (!Files.isRegularFile(imagePath)) {
-            throw new Exception("The current image file does not exist: " + imagePath);
-        }
-        return imagePath;
     }
 
     private void validateAiFiles() throws Exception {
@@ -114,16 +129,20 @@ public class Run_AI_Detection implements PlugIn {
         }
     }
 
-    private String runPrediction(Path imagePath) throws Exception {
-        ProcessBuilder processBuilder = new ProcessBuilder(
+    private String runPrediction(Path imagePath, Path outputPath, String pipeline) throws Exception {
+        List<String> command = new ArrayList<String>();
+        java.util.Collections.addAll(command,
                 settings.pythonPath.toString(),
                 settings.predictScript.toString(),
                 imagePath.toString(),
-                settings.predictionsPath.toString(),
+                outputPath.toString(),
                 "--model",
                 settings.cellposeModel,
-                "--gpu"
+                "--gpu",
+                "--pipeline",
+                pipeline
         );
+        ProcessBuilder processBuilder = new ProcessBuilder(command);
         processBuilder.directory(new File(settings.projectDirectory.toString()));
         processBuilder.redirectErrorStream(true);
 
@@ -173,8 +192,8 @@ public class Run_AI_Detection implements PlugIn {
                     + ".\n" + output.toString().trim()
             );
         }
-        if (!Files.isRegularFile(settings.predictionsPath)) {
-            throw new Exception("Cellpose finished without creating " + settings.predictionsPath);
+        if (!Files.isRegularFile(outputPath)) {
+            throw new Exception("Cellpose finished without creating " + outputPath);
         }
 
         return output.toString().trim();

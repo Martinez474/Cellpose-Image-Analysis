@@ -8,8 +8,8 @@ This project is being developed as an instance-segmentation pipeline:
 4. fine-tune and evaluate Cellpose; and
 5. import model predictions into ImageJ/Fiji as ROIs.
 
-The Java code in `src/` runs the Python Cellpose pipeline on the exact file open
-in ImageJ. After Python writes `predictions.json`, it converts every polygon into
+The Java code in `src/` runs Python on an internal snapshot of the current 2D
+image in ImageJ. After Python writes its prediction JSON, it converts every polygon into
 an ImageJ `PolygonRoi`, adds the ROIs to ROI Manager, and displays them over the
 image. The dataset tool in `tools/` implements the validation and cropping
 portions of steps 1–3.
@@ -17,11 +17,12 @@ portions of steps 1–3.
 See [docs/diagrams.md](docs/diagrams.md) for Mermaid and D2 diagrams of the
 Cellpose and ellipse-detection pipelines.
 
-Before running the ImageJ plugin, the current image must be backed by a saved
-file. The plugin uses that file path as the input to `predict.py`; this guarantees
-that prediction coordinates correspond to the displayed image. Compile and run
-`src/Run_AI_Detection.java`, then wait for the completion message. Python output
-is also written to the ImageJ log.
+For the experimental image-only workflow, open a raw micrograph and compile/run
+`src/Run_Prominent_Cells.java`. It generates its own foreground and selects
+prominent cells; users do not supply masks. It snapshots the full current pixel
+plane, so unsaved crops/edits and active selections cannot redirect inference to
+an older saved file. See [image-only detection, setup, and measured limitations](docs/image_only_pipeline.md).
+Python output and the per-run results folder are written to the ImageJ log.
 
 ## Setup on a new computer
 
@@ -62,12 +63,19 @@ installation directory. The plugin locates the project by finding `predict.py`.
    Cellpose will use Apple MPS where supported and otherwise use the CPU.
 
 4. In ImageJ/Fiji, choose **Plugins → Compile and Run…**, select
-   `src/Run_AI_Detection.java`, and run it. Gson must be available to ImageJ;
+   `src/Run_Prominent_Cells.java`, and run it. A JDK with `javac` on PATH is required.
+   The new entry point builds isolated project classes and uses the bundled Gson JAR.
+   For the older baseline entry point, Gson must be available to ImageJ;
    copy `lib/gson-2.14.0.jar` into ImageJ/Fiji's `jars/` folder if the compiler
    reports missing `com.google.gson` classes. The project itself does not need
    to be copied into the ImageJ `plugins` folder.
 
-For a permanent menu entry, compile all Java files and place the resulting
+For a permanent prominent-cell menu entry, the new entry point's compiled
+`Run_Prominent_Cells.class` can be installed in ImageJ's plugins folder while
+keeping the project checkout and Python environment in place. It builds its
+dependencies into the isolated project-local `bin/prominent` folder.
+
+For a permanent baseline menu entry, compile all Java files and place the resulting
 `.class` files in ImageJ/Fiji's `plugins` folder, and place Gson in `jars/`.
 Keep `cellpose-config.json` beside the installed plugin (or start ImageJ from
 the project directory) if the project is stored somewhere unrelated to the
