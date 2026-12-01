@@ -76,6 +76,40 @@ class ImagePipelineTests(unittest.TestCase):
             self.assertEqual(fake_model.eval.call_args.args[0].ndim, 2)
             constructor.assert_called_once_with(gpu=False, pretrained_model="cpsam_v2")
 
+    def test_unfiltered_bypasses_classifier_and_preserves_proposal_geometry(self):
+        labels = np.zeros((90, 120), np.uint16)
+        cv2.ellipse(labels, (32, 45), (20, 13), 20, 0, 360, 1, -1)
+        cv2.ellipse(labels, (83, 45), (20, 13), 150, 0, 360, 2, -1)
+        model = Mock()
+        model.eval.return_value = (labels, [], None)
+        cellpose = ModuleType("cellpose")
+        cellpose.models = SimpleNamespace(CellposeModel=lambda **kwargs: model)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cv2.imwrite(str(root/"raw.png"), np.full((90, 120, 3), 100, np.uint8))
+            profile = accepting_profile()
+            profile["intercept"] = -10.
+            (root/"reject.json").write_text(json.dumps(profile))
+            with patch.dict("sys.modules", {"cellpose": cellpose}):
+                filtered, reference, _ = run_image_pipeline(root/"raw.png", "cpsam_v2", False,
+                                                           profile_path=root/"reject.json")
+                with patch("tools.image_pipeline.apply_prominence", side_effect=AssertionError("Classifier called")):
+                    predictions, metadata, _ = run_image_pipeline(root/"raw.png", "cpsam_v2", False,
+                        profile_path=root/"nonexistent.json", filter_prominence=False)
+                    dispatched = run_model(root/"raw.png", "cpsam_v2", False, 0, .4, 15, pipeline="unfiltered")
+                with self.assertRaisesRegex(PredictionError, "Prominence options"):
+                    run_model(root/"raw.png", "cpsam_v2", False, 0, .4, 15,
+                              pipeline="unfiltered", prominence_threshold=.5)
+            self.assertEqual(filtered, [])
+            self.assertEqual(len(predictions), 2)
+            self.assertEqual(predictions, dispatched)
+            self.assertEqual([p["polygon"] for p in predictions], [p["polygon"] for p in reference["proposals"]])
+            np.testing.assert_array_equal(model.eval.call_args_list[0].args[0], model.eval.call_args_list[1].args[0])
+            self.assertFalse(metadata["prominence_filter"])
+            self.assertIsNone(metadata["profile"])
+            self.assertIsNone(metadata["prominence_threshold"])
+            self.assertTrue(all(p["accepted"] and p["score"] is None for p in metadata["proposals"]))
+
     def test_incomplete_decomposition_reports_failure_with_diagnostics(self):
         labels = np.zeros((80, 80), np.uint16)
         cv2.ellipse(labels, (40, 40), (22, 13), 0, 0, 360, 1, -1)

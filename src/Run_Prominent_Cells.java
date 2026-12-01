@@ -21,7 +21,7 @@ public class Run_Prominent_Cells implements PlugIn {
             build(project);
             PlugIn detector = newDetector(project);
             try {
-                detector.run("prominent");
+                detector.run("unfiltered".equals(arg) ? "unfiltered" : "prominent");
             } finally {
                 ((URLClassLoader) detector.getClass().getClassLoader()).close();
             }

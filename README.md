@@ -329,3 +329,9 @@ that no source pixels are discarded or artificially padded.
 ```bash
 python3 -m unittest discover -v
 ```
+
+To compare Cellpose + DTECMA **without the prominence classifier**, choose
+**Plugins → Compile and Run… → `src/Run_Unfiltered_Cells.java`**. Use
+`src/Run_Prominent_Cells.java` for the classifier-enabled result. Save and clear
+ROI Manager between runs to keep the two sets separate. Both accept only a raw
+image. CLI: `--pipeline unfiltered`.

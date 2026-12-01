@@ -159,23 +159,25 @@ def run_model(
     prominence_threshold: float | None = None,
 ) -> list[dict[str, object]]:
     """Run the requested image-only pipeline or the scratch/Cellpose baseline."""
-    if pipeline not in ("cellpose", "prominent"):
+    if pipeline not in ("cellpose", "prominent", "unfiltered"):
         raise PredictionError(f"Unknown pipeline: {pipeline}")
-    if pipeline == "prominent":
+    if pipeline in ("prominent", "unfiltered"):
         if splitter != "watershed":
-            raise PredictionError("--splitter applies to the scratch model; the prominent pipeline already includes DTECMA")
+            raise PredictionError("--splitter applies to the scratch model; the image-only pipeline already includes DTECMA")
+        if pipeline == "unfiltered" and (prominence_profile is not None or prominence_threshold is not None):
+            raise PredictionError("Prominence options require --pipeline prominent")
         from tools.dtecma import load_config
         from tools.image_pipeline import run_image_pipeline, save_diagnostics
 
         config = load_config(dtecma_config) if dtecma_config else None
         predictions, metadata, arrays = run_image_pipeline(
             image_path, model_name, use_gpu, config, prominence_profile, prominence_threshold,
-            cellprob_threshold, flow_threshold, min_size)
+            cellprob_threshold, flow_threshold, min_size, filter_prominence=pipeline == "prominent")
         if diagnostics_path is not None:
             save_diagnostics(diagnostics_path, predictions, metadata, arrays)
         if not metadata["complete"]:
             raise PredictionError("Automatic ellipse separation was incomplete; inspect diagnostics")
-        print(f"Prominent cells: {len(predictions)} from raw image in {metadata['seconds']:.2f}s; no annotation input")
+        print(f"Cells ({pipeline}): {len(predictions)} from raw image in {metadata['seconds']:.2f}s; no annotation input")
         return predictions
     if prominence_profile is not None or prominence_threshold is not None:
         raise PredictionError("Prominence options require --pipeline prominent")
@@ -239,8 +241,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--splitter", choices=("watershed", "dtecma"), default="watershed",
                         help="Scratch-model splitter; default preserves existing watershed")
     parser.add_argument("--dtecma-config", type=Path, help="DTECMA configuration for the dtecma splitter or prominent pipeline")
-    parser.add_argument("--pipeline", choices=("cellpose", "prominent"), default="cellpose",
-                        help="prominent: automatic raw-image Cellpose + DTECMA + prominence selection")
+    parser.add_argument("--pipeline", choices=("cellpose", "prominent", "unfiltered"), default="cellpose",
+                        help="prominent: Cellpose + DTECMA + classifier; unfiltered: same pipeline without classifier")
     parser.add_argument("--prominence-profile", type=Path, help="Trained prominence JSON profile")
     parser.add_argument("--prominence-threshold", type=float, help="Prominence ranking cutoff in [0,1], not a probability")
     return parser.parse_args(argv)
@@ -265,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     timer = time.time()
     try:
         model_name = resolve_model(args.model)
-        diagnostics = output_path.with_suffix(".diagnostics.json") if args.splitter == "dtecma" or args.pipeline == "prominent" else None
+        diagnostics = output_path.with_suffix(".diagnostics.json") if args.splitter == "dtecma" or args.pipeline in ("prominent", "unfiltered") else None
         if diagnostics is not None:
             protected = {image_path, Path(model_name).expanduser().resolve()}
             if args.dtecma_config:
@@ -273,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.prominence_profile:
                 protected.add(args.prominence_profile.expanduser().resolve())
             destinations = [output_path, diagnostics]
-            if args.pipeline == "prominent":
+            if args.pipeline in ("prominent", "unfiltered"):
                 from tools.image_pipeline import diagnostic_artifacts, PROFILE_PATH
                 destinations.extend(diagnostic_artifacts(diagnostics).values())
                 protected.add(PROFILE_PATH.resolve())

@@ -183,7 +183,8 @@ def apply_prominence(proposals: list[Proposal], profile: dict, threshold: float 
 def run_image_pipeline(image_path: Path, model_name: str, use_gpu: bool,
                        config: Config | None = None, profile_path: Path | None = None,
                        threshold: float | None = None, cellprob_threshold: float = 0.,
-                       flow_threshold: float = .4, min_size: int = 15) -> tuple[list[dict], dict, dict[str, np.ndarray]]:
+                       flow_threshold: float = .4, min_size: int = 15,
+                       filter_prominence: bool = True) -> tuple[list[dict], dict, dict[str, np.ndarray]]:
     from cellpose import models
 
     started = time.monotonic()
@@ -192,26 +193,33 @@ def run_image_pipeline(image_path: Path, model_name: str, use_gpu: bool,
         raise ValueError(f"Could not read image: {image_path}")
     bgr, prepared, overlay, bars = prepare_image(image)
     config = config or Config(dt=2.)
-    profile_path = profile_path or PROFILE_PATH
-    profile = json.loads(profile_path.read_text(encoding="utf-8"))
-    try:
-        apply_prominence([], profile, threshold)
-    except (KeyError, TypeError) as error:
-        raise ValueError(f"Invalid prominence profile: {error}") from error
+    profile = None
+    if filter_prominence:
+        profile_path = profile_path or PROFILE_PATH
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        try:
+            apply_prominence([], profile, threshold)
+        except (KeyError, TypeError) as error:
+            raise ValueError(f"Invalid prominence profile: {error}") from error
     model = models.CellposeModel(gpu=use_gpu, pretrained_model=model_name)
     labels = model.eval(prepared, cellprob_threshold=cellprob_threshold, flow_threshold=flow_threshold,
                         min_size=max(1, min_size))[0]
     proposals, components = proposals_from_instances(bgr, labels, overlay, config)
-    apply_prominence(proposals, profile, threshold)
+    if filter_prominence:
+        apply_prominence(proposals, profile, threshold)
+    else:
+        for proposal in proposals:
+            proposal.accepted = True
     predictions = []
     for proposal in proposals:
         if not proposal.accepted:
             continue
         polygon = proposal.polygon
         if len(polygon) >= 3:
-            predictions.append(dict(label="Prominent cell", confidence=1., polygon=polygon))
-    metadata = dict(pipeline="image-cellpose-dtecma-prominence", image=str(image_path),
-                    model=model_name, profile=str(profile_path), config=asdict(config),
+            predictions.append(dict(label="Prominent cell" if filter_prominence else "Cell", confidence=1., polygon=polygon))
+    metadata = dict(pipeline="image-cellpose-dtecma-prominence" if filter_prominence else "image-cellpose-dtecma", image=str(image_path),
+                    prominence_filter=filter_prominence,
+                    model=model_name, profile=str(profile_path) if filter_prominence else None, config=asdict(config),
                     shape=list(labels.shape), seconds=time.monotonic()-started,
                     automatic_cellpose_instances=int(len(np.unique(labels))-1),
                     cellprob_threshold=cellprob_threshold, flow_threshold=flow_threshold,
@@ -220,7 +228,7 @@ def run_image_pipeline(image_path: Path, model_name: str, use_gpu: bool,
                     feature_names=FEATURE_NAMES, scale_bars=bars, components=components,
                     complete=all(component["complete"] for component in components),
                     confidence="JSON confidence is a placeholder; prominence scores are uncalibrated ranking scores",
-                    prominence_threshold=float(profile["threshold"] if threshold is None else threshold),
+                    prominence_threshold=float(profile["threshold"] if threshold is None else threshold) if filter_prominence else None,
                     annotation_input=None)
     return predictions, metadata, dict(prepared=prepared, foreground=(labels > 0).astype(np.uint8)*255,
                                       overlay_mask=overlay, original=bgr)

@@ -39,16 +39,16 @@ public class Run_AI_Detection implements PlugIn {
                 throw new Exception("Choose one 2D image plane before running cell detection.");
             }
             String pipeline;
-            if ("prominent".equals(arg) || "cellpose".equals(arg)) {
+            if ("prominent".equals(arg) || "cellpose".equals(arg) || "unfiltered".equals(arg)) {
                 pipeline = arg;
             } else {
                 GenericDialog dialog = new GenericDialog("Detect Cells");
-                String[] methods = {"Prominent cells (experimental)", "Cellpose baseline"};
+                String[] methods = {"Prominent cells (experimental)", "Cellpose baseline", "Cellpose + DTECMA (without classifier)"};
                 dialog.addChoice("Method", methods, methods[settings.detectionPipeline.equals("prominent") ? 0 : 1]);
                 dialog.addMessage("Uses the current image. No foreground mask is required.");
                 dialog.showDialog();
                 if (dialog.wasCanceled()) return;
-                pipeline = dialog.getNextChoiceIndex() == 0 ? "prominent" : "cellpose";
+                pipeline = new String[] {"prominent", "cellpose", "unfiltered"}[dialog.getNextChoiceIndex()];
             }
             Path runs = settings.projectDirectory.resolve("analysis_runs");
             Files.createDirectories(runs);

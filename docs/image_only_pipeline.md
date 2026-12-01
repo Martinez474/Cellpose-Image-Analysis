@@ -11,6 +11,18 @@ Manual annotations are development/training references only.
    `src/Run_Prominent_Cells.java` from this checkout.
 3. Wait for cell ROIs to appear in ROI Manager. Enable Show All and Labels.
 
+To compare without the RBF prominence classifier, use **Plugins → Compile and
+Run… → `src/Run_Unfiltered_Cells.java`** on the same image. This uses identical
+preprocessing, Cellpose, DTECMA, and boundary generation, then retains every
+valid proposal. It does not load the prominence profile or compute classifier
+scores. The existing geometric validity and minimum-area checks still apply.
+Expect more faint or unwanted cells; this option is for comparison.
+
+ROI Manager preserves previous results. Save each set using **More → Save…**,
+then clear the list before running the other option so the sets do not mix.
+Each run also saves its own predictions and diagnostics in a separate directory.
+The CLI equivalent is `--pipeline unfiltered`; batch inference supports it too.
+
 This separate experimental entry point builds into `bin/prominent` and loads
 its own project classes, so it works alongside previously compiled baseline
 plugins without overwriting their `.class` files or requiring an ImageJ restart.

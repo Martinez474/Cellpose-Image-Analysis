@@ -42,7 +42,7 @@ public class PluginImageOnlySmoke {
         Method prediction = Run_AI_Detection.class.getDeclaredMethod("runPrediction", Path.class, Path.class, String.class);
         prediction.setAccessible(true);
         Path json = output.resolve("predictions.json");
-        prediction.invoke(new Run_AI_Detection(), snapshot, json, "prominent");
+        prediction.invoke(new Run_AI_Detection(), snapshot, json, args.length > 3 ? args[3] : "prominent");
         PredictionFile payload = JsonLoader.load(json.toString());
         List<PolygonRoi> rois = RoiCreator.createRois(payload.predictions);
         if (rois.isEmpty()) throw new Exception("Image-only pipeline returned no valid ROIs");
