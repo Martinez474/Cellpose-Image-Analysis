@@ -3,8 +3,7 @@
 Based on Tong Zou, Tianyu Pan, Michael Taylor, and Hal Stern, **Recognition of
 overlapping elliptical objects in a binary image**, Pattern Analysis and
 Applications 24, 1193–1206 (2021), DOI:
-[10.1007/s10044-020-00951-z](https://doi.org/10.1007/s10044-020-00951-z).
-Read from `/home/mars/Downloads/s10044-020-00951-z.pdf`. Repository inspected
+[10.1007/s10044-020-00951-z](https://doi.org/10.1007/s10044-020-00951-z). Repository inspected
 December 1, 2026. The experimental core, standalone CLI, optional scratch/batch
 splitter, comparison tool, and synthetic benchmark are now implemented on
 `plan/dtecma-integration`. See [usage and initial evidence](dtecma_usage.md).
@@ -32,18 +31,18 @@ This isolates splitting quality from foreground prediction quality.
 
 ## Existing code and concrete integration points
 
-| Current component | Observed behavior | Planned use |
-| --- | --- | --- |
-| `predict.py::run_model` | Dispatches existing `.pt` model files to the scratch branch; otherwise calls Cellpose | Add an explicit optional scratch splitter without changing the default |
-| `tools/simple_model.py::predict_binary_mask` | Predicts at checkpoint resolution, thresholds, opens the mask, and resizes to original dimensions | Supply its mask directly to DTECMA |
-| `tools/simple_model.py::binary_mask_to_outlines` | Uses EDT seeds at `0.35 * global maximum distance`, watershed, and contour simplification | Retain as the comparison baseline |
-| `predict.py::run_cellpose` | Gets instance labels from `model.eval`, immediately converts them to polygons | Preserve labels internally if a later Cellpose refinement mode needs them |
-| `predict_ellipse.py` | Thresholds both polarities and fits one ellipse to each accepted external contour | Keep as the simple ellipse baseline; add a separate DTECMA CLI |
-| `predict.py::write_predictions` | Atomically writes `{"predictions": [...]}` | Reuse for DTECMA polygon output |
-| `src/Run_AI_DetectionEllipse.java` | Launches `predict_ellipse.py`, imports ellipse JSON into ROI Manager | Add an explicit method choice after CLI validation |
-| `src/JsonLoader.java`, `src/RoiCreator.java` | Import independent polygon ROIs, including overlapping polygons | Reuse the existing JSON boundary |
-| `tools/batch_predict.py` | Hardcodes `cpsam_v2` | Add explicit model/method selection for reproducible comparisons |
-| `cellpose_finetune/source_manifest.tsv` | Contains source-level train/validation/test membership and extracted instance masks | Reuse source provenance after auditing labels |
+| Current component                                | Observed behavior                                                                                 | Planned use                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `predict.py::run_model`                          | Dispatches existing `.pt` model files to the scratch branch; otherwise calls Cellpose             | Add an explicit optional scratch splitter without changing the default    |
+| `tools/simple_model.py::predict_binary_mask`     | Predicts at checkpoint resolution, thresholds, opens the mask, and resizes to original dimensions | Supply its mask directly to DTECMA                                        |
+| `tools/simple_model.py::binary_mask_to_outlines` | Uses EDT seeds at `0.35 * global maximum distance`, watershed, and contour simplification         | Retain as the comparison baseline                                         |
+| `predict.py::run_cellpose`                       | Gets instance labels from `model.eval`, immediately converts them to polygons                     | Preserve labels internally if a later Cellpose refinement mode needs them |
+| `predict_ellipse.py`                             | Thresholds both polarities and fits one ellipse to each accepted external contour                 | Keep as the simple ellipse baseline; add a separate DTECMA CLI            |
+| `predict.py::write_predictions`                  | Atomically writes `{"predictions": [...]}`                                                        | Reuse for DTECMA polygon output                                           |
+| `src/Run_AI_DetectionEllipse.java`               | Launches `predict_ellipse.py`, imports ellipse JSON into ROI Manager                              | Add an explicit method choice after CLI validation                        |
+| `src/JsonLoader.java`, `src/RoiCreator.java`     | Import independent polygon ROIs, including overlapping polygons                                   | Reuse the existing JSON boundary                                          |
+| `tools/batch_predict.py`                         | Hardcodes `cpsam_v2`                                                                              | Add explicit model/method selection for reproducible comparisons          |
+| `cellpose_finetune/source_manifest.tsv`          | Contains source-level train/validation/test membership and extracted instance masks               | Reuse source provenance after auditing labels                             |
 
 Model choice needs to be recorded explicitly in experiments: `trained_model.txt`
 can redirect default single-image inference, while batch inference currently
@@ -210,15 +209,15 @@ areas when measuring foreground coverage.
 
 ## Implementation sequence and deliverables
 
-| Stage | Files/work | Completion criterion |
-| --- | --- | --- |
-| 1. Freeze inputs and baselines | Review existing source splits and annotation-derived labels; save current masks, watershed results, OpenCV ellipses, and explicit Cellpose model results | Audited development/validation clumps and untouched source-level test set; identical masks saved for splitter comparisons |
-| 2. Core geometry | New `tools/dtecma.py`: transforms, candidate generation, overlay pruning, contour segmentation, costs, MILP, geometry export | Known ellipses survive generation/pruning; assignments cover all segments; small optimization cases match enumeration |
-| 3. Standalone CLI | New `predict_dtecma.py image output`, supporting `--mask`, validated threshold mode, parameters, and diagnostic output | One micrograph produces aligned JSON, overlay, geometry, timing, and solver metadata without loading a neural model when a mask is supplied |
-| 4. Scratch integration | Add an optional `--splitter watershed\|dtecma` through `predict.py` and batch execution | Both modes consume the same scratch mask and produce separately named results; existing default still works |
-| 5. Evaluation | New `tools/evaluate_dtecma.py`, synthetic generator/tests, validation sweep, failure gallery | Frozen configuration and paired source-level comparison report, including misses, merges, splits, and runtime |
-| 6. ImageJ access | Explicit method selection in `Run_AI_DetectionEllipse.java` or a separate entry point; pass configuration and distinct output paths; update README/diagrams | Original saved-image coordinates align, overlapping ROIs load, and errors/timeouts are visible |
-| 7. Optional Cellpose refinement | Preserve instance masks internally; apply DTECMA only to validated merge candidates | Demonstrated gain on merged instances with acceptable false splitting on isolated cells |
+| Stage                           | Files/work                                                                                                                                                  | Completion criterion                                                                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Freeze inputs and baselines  | Review existing source splits and annotation-derived labels; save current masks, watershed results, OpenCV ellipses, and explicit Cellpose model results    | Audited development/validation clumps and untouched source-level test set; identical masks saved for splitter comparisons                   |
+| 2. Core geometry                | New `tools/dtecma.py`: transforms, candidate generation, overlay pruning, contour segmentation, costs, MILP, geometry export                                | Known ellipses survive generation/pruning; assignments cover all segments; small optimization cases match enumeration                       |
+| 3. Standalone CLI               | New `predict_dtecma.py image output`, supporting `--mask`, validated threshold mode, parameters, and diagnostic output                                      | One micrograph produces aligned JSON, overlay, geometry, timing, and solver metadata without loading a neural model when a mask is supplied |
+| 4. Scratch integration          | Add an optional `--splitter watershed\|dtecma` through `predict.py` and batch execution                                                                     | Both modes consume the same scratch mask and produce separately named results; existing default still works                                 |
+| 5. Evaluation                   | New `tools/evaluate_dtecma.py`, synthetic generator/tests, validation sweep, failure gallery                                                                | Frozen configuration and paired source-level comparison report, including misses, merges, splits, and runtime                               |
+| 6. ImageJ access                | Explicit method selection in `Run_AI_DetectionEllipse.java` or a separate entry point; pass configuration and distinct output paths; update README/diagrams | Original saved-image coordinates align, overlapping ROIs load, and errors/timeouts are visible                                              |
+| 7. Optional Cellpose refinement | Preserve instance masks internally; apply DTECMA only to validated merge candidates                                                                         | Demonstrated gain on merged instances with acceptable false splitting on isolated cells                                                     |
 
 Suggested callable core: `decompose_mask(binary_mask, config) -> result`, where
 the result contains ellipses, component offsets, segment assignments, timing,
